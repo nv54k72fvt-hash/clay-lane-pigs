@@ -3,7 +3,10 @@ const assert = require('node:assert/strict');
 const {webkit,chromium}=require('playwright');
 const http=require('node:http'),fs=require('node:fs');
 const types={html:'text/html',js:'application/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml',webmanifest:'application/manifest+json'};
+let disconnected=false;
 const server=http.createServer((req,res)=>{
+ if(disconnected){req.socket.destroy();return}
+ res.setHeader('Cache-Control','no-store');
  const path=/^\/clay-lane-pigs\/([a-z0-9.-]*)$/.exec(req.url);
  const file=path&&(path[1]||'index.html');
  if(!file||!types[file.split('.').pop()]||!fs.existsSync(file))return res.writeHead(404).end();
@@ -27,7 +30,13 @@ async function check(engine,width,height) {
   await page.getByText('Member sign-in').waitFor();
   await fits('Sign in');
   await page.waitForFunction(()=>!!navigator.serviceWorker?.controller);
-  await ctx.setOffline(true);
+  // Remove the host at the socket level. WebKit's synthetic offline mode
+  // can prevent the navigation reaching the service worker at all.
+  const cached=await page.evaluate(async()=> (await caches.match(location.href))?.status);
+  assert.equal(cached,200);
+  disconnected=true;
+  server.closeAllConnections();
+  if(engine===chromium)await ctx.setOffline(true);
   await page.reload({waitUntil:'domcontentloaded'});
   await press('Open practice farm');
   await page.getByText('0 of 4 checks complete').waitFor();
@@ -48,7 +57,7 @@ async function check(engine,width,height) {
   await press('Lead');await press('Pigs');await page.getByText('Growth & feed').waitFor();await fits('Pig groups');
   await press('More');await press('Daily instructions');await page.getByText('Feeder notes').waitFor();await fits('Instructions');
   assert.deepEqual(errors,[]);
- }finally{await browser.close()}
+ }finally{disconnected=false;await browser.close()}
 }
 server.listen(0,'127.0.0.1',async()=>{
  try{
