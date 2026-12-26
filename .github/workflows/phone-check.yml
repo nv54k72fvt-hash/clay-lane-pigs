@@ -1,0 +1,21 @@
+name: Phone browser checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare isolated browsers
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts --no-save playwright@1.56.1
+          ./node_modules/.bin/playwright install --with-deps webkit chromium --only-shell
+      - name: Test phone layouts, practice visits and offline reload
+        run: node .github/phone-check.cjs

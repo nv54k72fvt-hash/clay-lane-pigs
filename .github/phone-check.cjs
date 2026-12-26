@@ -1,0 +1,59 @@
+// Test only the static app on a temporary host with no accounts, codes or live data.
+const assert = require('node:assert/strict');
+const {webkit,chromium}=require('playwright');
+const http=require('node:http'),fs=require('node:fs');
+const types={html:'text/html',js:'application/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml',webmanifest:'application/manifest+json'};
+const server=http.createServer((req,res)=>{
+ const path=/^\/clay-lane-pigs\/([a-z0-9.-]*)$/.exec(req.url);
+ const file=path&&(path[1]||'index.html');
+ if(!file||!types[file.split('.').pop()]||!fs.existsSync(file))return res.writeHead(404).end();
+ res.setHeader('Content-Type',types[file.split('.').pop()]);
+ res.end(fs.readFileSync(file));
+});
+async function check(engine,width,height) {
+ const browser=await engine.launch();
+ try{
+  const ctx=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,serviceWorkers:'allow'});
+  const page=await ctx.newPage(), errors=[];
+  page.setDefaultTimeout(9000);
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+  const fits=async name=>{
+   const result=await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
+   assert.equal(result[0],width);assert.ok(result[1]<=width+1,name+' overflow '+result.join('/'));
+   console.log(engine.name(),width,name,'OK');
+  };
+  const press=async name=>page.getByRole('button',{name,exact:true}).tap();
+  await page.goto('http://127.0.0.1:'+server.address().port+'/clay-lane-pigs/');
+  await page.getByText('Member sign-in').waitFor();
+  await fits('Sign in');
+  await page.waitForFunction(()=>!!navigator.serviceWorker?.controller);
+  await ctx.setOffline(true);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await press('Open practice farm');
+  await page.getByText('0 of 4 checks complete').waitFor();
+  await fits('Offline checklist');
+  for(const name of ['Pigs fed','Water flowing','All 12 pigs seen','Fence working']){
+   const box=page.getByRole('checkbox',{name,exact:true});
+   await box.tap();await page.locator('[role=checkbox][aria-checked=true]').first().waitFor();
+   assert.equal(await box.getAttribute('aria-checked'),'true');
+  }
+  await page.getByText('4 of 4 checks complete').waitFor();
+  page.once('dialog',d=>d.accept());
+  await press('Finish feed');await page.getByText('Feed logged',{exact:true}).waitFor();
+  await fits('Finish visit');
+  await press('Rota');await page.getByText('Feeding rota').waitFor();await fits('Rota');
+  await press('Availability');await page.getByText('Usual days').waitFor();await fits('Calendar');
+  await press('Care');await page.getByText('Pig care',{exact:true}).waitFor();await fits('Care');
+  await press('Raise an issue');await page.getByText('Routine',{exact:true}).waitFor();await fits('Report');
+  await press('Lead');await press('Pigs');await page.getByText('Growth & feed').waitFor();await fits('Pig groups');
+  await press('More');await press('Daily instructions');await page.getByText('Feeder notes').waitFor();await fits('Instructions');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close()}
+}
+server.listen(0,'127.0.0.1',async()=>{
+ try{
+  for(const c of [[webkit,390,844],[chromium,360,800],[webkit,320,650]]){
+   try{await check(...c)}catch(e){console.error(c[0].name(),c[1],e);process.exitCode=1}
+  }
+ }finally{server.close()}
+});
