@@ -965,13 +965,13 @@ const Picker=require("web-src/photos");
 const {ImageManipulator,SaveFormat}=require("web-src/photos");
 const {kinds}=require("core/operations");
 
-const guide=[
+const guideFor=lead=>[
   ['Off feed or standing apart','appetite sick quiet isolated not eating shivering lethargic refuses',
    'Count the pigs. Watch which one hangs back and whether it can get to feed and water. Check movement and breathing.',
-   'Call the duty lead promptly. Note when the change started and how many pigs are affected. Sudden painful movement and refusal to eat can indicate foot and mouth disease.'],
+   lead?'Note when the change started and how many pigs are affected. Sudden painful movement and refusal to eat can indicate foot and mouth disease.':'Call the duty lead promptly. Explain when the change started and how many pigs are affected.'],
   ['Limping or unable to stand','feet legs hooves lame down foot blisters swollen lameness',
    'Look for a swollen joint or sore foot. Do not force a pig to stand or walk.',
-   'Alert the lead now. Severe pain or inability to stand needs emergency veterinary care. Sudden lameness may indicate foot and mouth disease even without blisters.'],
+   lead?'Severe pain or inability to stand needs emergency veterinary care. Sudden lameness may indicate foot and mouth disease even without blisters.':'Call the duty lead now. Describe how the pig is moving. Severe pain or inability to stand needs emergency veterinary care.'],
   ['Breathing hard or coughing','cough panting wheezing nose discharge lungs breathless',
    'Watch at rest. Look for rapid or difficult breathing, coughing or discharge and check for heat stress.',
    'Call the lead now. A pig struggling for breath needs emergency veterinary care. Report how many pigs are affected.'],
@@ -981,9 +981,9 @@ const guide=[
   ['Wounds, bleeding or tail bites','cut bitten bite ears blood fighting injury injuries',
    'Look for torn skin, damage to ears and tails, or repeated biting. Identify the pig and pen from a safe position.',
    'Call the lead now. Serious injury or heavy bleeding needs emergency veterinary care. Leave handling and separation to trained people.'],
-  ['Notifiable disease signs','foot mouth swine fever notifiable apha asf red ears death dead blisters lame lameness',
-   'Foot and mouth can cause sudden limping, squealing in pain, refusal to move or feed, and sometimes blisters on the feet, snout or tongue.',
-   'African swine fever can cause sudden death, fever, profound weakness or dark red ears. Follow the emergency reporting instructions below immediately. Alert the lead too.'],
+  [lead?'Notifiable disease signs':'Serious or unusual signs','foot mouth swine fever notifiable apha asf red ears death dead blisters lame lameness weakness collapse',
+   lead?'Foot and mouth can cause sudden limping, refusal to move or feed, and sometimes blisters on the feet, snout or tongue. African swine fever can cause sudden death, fever, profound weakness or dark red ears.':'Look from a safe distance for sudden weakness, refusal to move, blisters, dark red ears or a pig that has died unexpectedly.',
+   lead?'Follow the farm emergency plan and note which pigs are affected.':'Call the duty lead immediately. If there is no answer, call the backup straight away. Say which pigs, where, what you saw and when. You do not need to diagnose the problem.'],
   ['No water or a blocked drinker','drinkers water supply frozen pipe dry trough thirsty dehydration salt poisoning',
    'Check flow at every drinker. Look for frozen pipes, leaks and obstructions. Make sure the pigs can reach clean water.',
    'Call the lead immediately. Follow the water failure plan. After possible prolonged deprivation or if the time is unknown, get urgent veterinary advice on safe rehydration before allowing unrestricted drinking.','Water supply'],
@@ -1012,10 +1012,13 @@ const sources=[
   ['Farm hygiene','https://www.gov.uk/government/publications/farm-visits-avoiding-infection/avoiding-infection-on-farm-visits-advice-for-the-public']
 ];
 const isLead=p=>p.lead===true && p.me?.role==='lead' && p.me.id==='m0';
-function diseaseWarning(){
+const routineEnquiries='Only the duty lead or someone they authorise may make routine enquiries to outside agencies for the farm.';
+function DiseaseAdvice({app}){
+  if(!isLead(app))return null;
   return h(Card,{tone:'warn',gap:6},
-    h(Heading,null,'Suspect a notifiable disease?'),
-    h(Txt,null,'If you suspect foot and mouth or another notifiable disease, you must report it to APHA immediately by phone. Do not wait for approval. An app report cannot do this.'));
+    h(Heading,null,'Suspected notifiable disease'),
+    h(Txt,null,'If you suspect a notifiable disease such as swine fever or foot and mouth, you must phone APHA immediately. An app report does not notify APHA.'),
+    h(Button,{label:'Lead contacts',tone:'secondary',icon:'call-outline',onPress:()=>app.go('Contacts')}));
 }
 function openURL(url,toast){
   return Linking.openURL(url).catch(()=>toast('Could not open that on this phone. Check your connection or use the number shown.'));
@@ -1026,21 +1029,26 @@ function phone(tel){
   if(digits.length<7||digits.length>15||/^(?:0044|44)?0?(?:3000(?:200301|600704)|3003038268)$/.test(digits))return '';
   return tel.replace(/[() -]/g,'').replace(/^(?:\+44|0044)0?/,'+44');
 }
-function phoneAction(c,toast,key){
+function phoneAction(c,toast,key,tone='secondary'){
   const num=phone(c.tel);
   if(!num)return null;
-  return h(Button,{key,label:'Call '+c.name+' · '+c.tel,onPress:()=>openURL('tel:'+num,toast),tone:'secondary',icon:'call-outline'});
+  return h(Button,{key,label:'Call '+c.name+' · '+c.tel,onPress:()=>openURL('tel:'+num,toast),tone,icon:'call-outline'});
 }
-function AdminCalls({db,toast,urgent=false,solo=false,practice=false}){
-  if(practice)return h(Hint,null,'Practice only. No calls or alerts will be sent.');
+function AdminCalls(p){
+  const {db,toast,urgent=false,solo=false,practice=false}=p;
+  const feeder=!isLead(p)&&!solo;
   const s=db.settings,contacts=[{name:s.lead||'Duty lead',tel:s.tel},{name:s.backup||'Backup admin',tel:s.backupTel},...(s.admins||[])];
+  if(practice)return h(Card,{tone:'green'},
+    feeder&&h(Heading,null,contacts[0].name+' · Duty lead'),
+    feeder&&h(Txt,null,'For urgent concerns, call the duty lead. If there is no answer, call the backup.'),
+    h(Hint,null,'Practice only. No calls or alerts will be sent.'));
   const available=contacts.filter((c,i)=>phone(c.tel)&&!(solo&&urgent&&i===0));
   return h(Card,{tone:urgent?'warn':'green'},
-    h(Label,null,urgent?(solo?'Get help now':'Call an admin now'):'Urgent help'),
-    h(Heading,null,s.lead+' · Duty lead'),
-    !phone(s.tel)&&!solo&&h(Hint,null,'No duty number saved. Use your usual contact route.'),
-    available.map((c,i)=>phoneAction(c,toast,i)),
-    h(Hint,null,solo?'Follow your emergency plan. Contact a backup admin for help if needed. Give the location, pig and time.':'If unanswered, try the next admin straight away. Give the location, pig and time. Follow the farm emergency plan.'),
+    h(Label,null,urgent?(feeder?'Call the duty lead now':'Get help now'):'Urgent help'),
+    h(Heading,null,contacts[0].name+' · Duty lead'),
+    !phone(s.tel)&&!solo&&h(Hint,null,'No duty number saved. Use your usual contact route or call the backup.'),
+    available.map((c,i)=>phoneAction(c,toast,i,feeder&&c===contacts[0]?'primary':'secondary')),
+    h(Hint,null,solo?'Follow your emergency plan. Contact a backup admin for help if needed. Give the location, pig and time.':'If there is no answer, call the next admin straight away. Give the location, pig and time. Follow the farm emergency plan.'),
     !!s.location&&h(Txt,null,s.location));
 }
 function Nav({go,db,me,...rest}){
@@ -1054,10 +1062,12 @@ function Nav({go,db,me,...rest}){
 }
 function Care(p){
   const [query,setQuery]=useState(''),[active,setActive]=useState(null),[refs,setRefs]=useState(false);
+  const lead=isLead(p);
   const words=query.toLowerCase().trim().split(/\s+/);
-  const found=guide.filter(([title,tags])=>words.every(w=>(title+' '+tags).toLowerCase().includes(w)));
+  const found=guideFor(lead).filter(([title,tags])=>words.every(w=>(title+' '+tags).toLowerCase().includes(w)));
   return h(Stack,{gap:14},
     h(Title,null,'Pig care'),
+    !lead&&h(Txt,null,'Report concerns to the duty lead. Describe what you see. For urgent help, phone the lead now.'),
     h(Nav,p),
     h(Card,{tone:'green'},
       h(Field,{label:'What have you noticed?',placeholder:'Try limping, scours or water',value:query,onChangeText:setQuery,autoCorrect:false,clearButtonMode:'while-editing'}),
@@ -1070,12 +1080,13 @@ function Care(p){
         expanded&&h(Stack,null,
           h(Label,null,'What to check'),h(Txt,null,check),
           h(Label,null,'What to do'),h(Txt,null,act),
-          ['Off feed or standing apart','Limping or unable to stand','Notifiable disease signs'].includes(title)&&diseaseWarning(),
+          lead&&['Off feed or standing apart','Limping or unable to stand','Notifiable disease signs'].includes(title)&&h(DiseaseAdvice,{app:p}),
+          !lead&&kind==='Pig health'&&h(Button,{label:'Duty lead contacts',icon:'call-outline',onPress:()=>p.go('Contacts',{urgent:true})}),
           h(Button,{label:p.solo?'Log on this phone':'Report to the lead',tone:'secondary',icon:'alert-circle-outline',onPress:()=>p.go('Report',{kind,urgent:!['Feed','Other'].includes(kind)})})));
     }),
-    h(AdminCalls,p),diseaseWarning(),
+    h(AdminCalls,p),
     h(Hint,null,'Quick reference for England. Guidance is available offline.'),
-    isLead(p)&&h(Card,null,
+    lead&&h(Card,null,
       h(Button,{label:'Guidance sources',tone:'ghost',onPress:()=>setRefs(!refs)}),
       refs&&sources.map(([label,url])=>h(Button,{key:label,label,icon:'open-outline',tone:'secondary',onPress:()=>openURL(url,p.toast)}))));
 }
@@ -1142,11 +1153,11 @@ function Report(p){
   }
   return h(Stack,{gap:14},
     h(Title,null,p.solo?'Log an issue':'Raise an issue'),
-    h(Hint,null,p.practice?'Switch to Lead to review the practice report. Nobody will receive a notification.':p.solo?'Only this phone keeps the record. Nobody else receives an alert.':'Reports go to the duty lead. The app does not call a vet or notify the authorities.'),
+    h(Hint,null,p.practice?'Reports go to the duty lead. Switch to Lead to review this practice report. No notification will be sent.':p.solo?'Only this phone keeps the record. Nobody else receives an alert.':'Reports go to the duty lead. For urgent help, phone now.'),
     h(Row,null,...['Routine','Urgent'].map((label,index)=>h(Chip,{key:label,label,selected:urgent===!!index,onPress:()=>priority(!!index)}))),
-    !p.solo&&!p.online&&h(Card,{tone:'warn'},h(Txt,null,'Offline. A saved report stays on this phone until it syncs. Call an admin for help now.')),
+    !p.solo&&!p.online&&h(Card,{tone:'warn'},h(Txt,null,'Offline. A saved report stays on this phone until it syncs. Call the duty lead for urgent help.')),
     (urgent||(!p.solo&&!p.online))&&h(AdminCalls,{...p,urgent:true}),
-    kind==='Pig health'&&diseaseWarning(),
+    kind==='Pig health'&&(isLead(p)?h(DiseaseAdvice,{app:p}):h(Txt,null,'Describe what you saw, which pigs were affected and when. You do not need to diagnose the problem.')),
     h(Card,null,
       h(Label,null,'Type of issue'),
       h(Row,null,kinds.map(k=>h(Chip,{key:k,label:k,selected:kind===k,onPress:()=>select(k)}))),
@@ -1208,7 +1219,7 @@ function Inbox(p){
   const visible=closed?issues.filter(i=>!!i.resolved):open.slice().sort((a,b)=>Number(b.urgent)-Number(a.urgent));
   return h(Stack,{gap:14},
     h(Title,null,p.solo?'Issue log':lead?'Lead inbox':'My reports'),
-    h(Hint,null,p.solo?'These reports stay on this phone. Urgent issues appear first.':lead?'Urgent issues appear first. Acknowledge a report so the feeder knows you have seen it.':'If urgent, call an admin now. Check for acknowledgement here.'),
+    h(Hint,null,p.solo?'These reports stay on this phone. Urgent issues appear first.':lead?'Urgent issues appear first. Acknowledge a report so the feeder knows you have seen it.':'If urgent, call the duty lead now. Check for acknowledgement here.'),
     h(Row,null,
       h(Chip,{label:'Open · '+open.length,selected:!closed,onPress:()=>{select(false);show(8);}}),
       h(Chip,{label:'Resolved · '+(issues.length-open.length),selected:closed,onPress:()=>{select(true);show(8);}})),
@@ -1290,6 +1301,7 @@ function PrivateContacts({app}){
       !!c.email&&h(Txt,{selectable:true},c.email))),
     h(Card,{tone:'warn'},
       h(Heading,null,'APHA · England'),
+      h(Txt,null,'You handle routine APHA enquiries. You can authorise someone to speak for the farm.'),
       h(Txt,null,typeof number==='string'&&/^[\d ]+$/.test(number)?number+' · 24 hours':'Reconnect for the reporting number.'),
       h(Txt,null,'Report suspected notifiable disease immediately by phone. The app sends no reports outside your group.'),
       h(Button,{label:'Official guidance',tone:'secondary',icon:'open-outline',onPress:()=>openURL(sources[1][1],app.toast)})));
@@ -1306,7 +1318,7 @@ function Contacts(p){
     h(Row,null,
       h(Button,{label:p.solo?'Issue log':lead?'Lead inbox':'My reports',tone:'secondary',onPress:()=>p.go('Inbox')}),
       h(Button,{label:p.solo?'Log issue':'Raise issue',tone:'secondary',onPress:()=>p.go('Report')})),
-    lead?h(PrivateContacts,{app:p}):diseaseWarning());
+    lead?h(PrivateContacts,{app:p}):h(Txt,null,routineEnquiries));
 }
 module.exports={Care,Report,Inbox,Contacts};
 

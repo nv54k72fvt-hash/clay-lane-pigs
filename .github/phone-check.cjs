@@ -53,8 +53,26 @@ async function check(engine,width,height) {
   await press('Rota');await page.getByText('Feeding rota').waitFor();await fits('Rota');
   await press('Availability');await page.getByText('Usual days').waitFor();await fits('Calendar');
   await press('Care');await page.getByText('Pig care',{exact:true}).waitFor();await fits('Care');
+  const content=()=>page.locator('main').innerText();
+  const internalOnly=async()=>assert.doesNotMatch(await content(),/APHA|03000 200 301|Official guidance|notifiable disease|swine fever|foot and mouth/i);
+  await internalOnly();
+  assert.match(await content(),/Report concerns to the duty lead/);
+  await press('Limping or unable to stand');await internalOnly();
+  await press('Serious or unusual signs');await internalOnly();
+  assert.match(await content(),/Call the duty lead immediately/);
+  await fits('Urgent observations');
+  await press('Duty lead contacts');
+  await page.getByText(/Only the duty lead or someone they authorise/).waitFor();
+  await internalOnly();await fits('Duty lead contacts');
+  await press('Care');
   await press('Raise an issue');await page.getByText('Routine',{exact:true}).waitFor();await fits('Report');
-  await press('Lead');await press('Pigs');await page.getByText('Growth & feed').waitFor();await fits('Pig groups');
+  await internalOnly();
+  await press('Urgent');await internalOnly();
+  assert.match(await content(),/call the duty lead/i);
+  await press('Cover');await press('Care');await press('Contacts');await internalOnly();
+  await press('Lead');await press('Care');await press('Notifiable disease signs');
+  await page.getByText(/must phone APHA immediately/).waitFor();await fits('Lead reporting advice');
+  await press('Pigs');await page.getByText('Growth & feed').waitFor();await fits('Pig groups');
   await press('More');await press('Daily instructions');await page.getByText('Feeder notes').waitFor();await fits('Instructions');
   assert.deepEqual(errors,[]);
  }finally{disconnected=false;await browser.close()}

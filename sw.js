@@ -1,5 +1,5 @@
 'use strict';
-const cacheName='clay-lane-pigs-7c8d3193d683dcc6';
+const cacheName='clay-lane-pigs-4b79a83ea0a0d54b';
 const local=name=>new URL(name,self.registration.scope).href;
 const files=['./','index.html','react.min.js','react-dom.min.js','farm.js','style.css','icon.png','icon-192.png','icon-512.png','paddock.svg','tape.png','manifest.webmanifest'].map(local);
 self.addEventListener('install',event=>{
