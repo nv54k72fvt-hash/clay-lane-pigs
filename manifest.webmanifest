@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Clay Lane Pigs",
+  "short_name": "Clay Lane Pigs",
+  "description": "The daily feeding checklist, rota and farm records.",
+  "lang": "en-GB",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fffdf6",
+  "theme_color": "#f9f1d8",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
